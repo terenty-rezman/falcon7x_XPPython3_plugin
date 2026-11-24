@@ -12,7 +12,7 @@ from XPPython3 import xp
 
 try:
     import winsound
-    HAS_SOUND = True
+    HAS_SOUND = False
 except ImportError:
     HAS_SOUND = False
 
