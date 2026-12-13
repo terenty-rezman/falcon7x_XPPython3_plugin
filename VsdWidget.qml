@@ -30,10 +30,12 @@ Window {
         MouseArea {
             anchors.fill: parent
             onWheel: function(wheel) {
+                // По CODDE 1 (02-34_1-28-06) переменный масштаб задаётся по горизонтали (Xrange)
                 if (vsdController && vsdController.stepRange) {
                     vsdController.stepRange(wheel.angleDelta.y)
                 }
             }
+
             onClicked: function(mouse) {
                 var sx = width / 740.0
                 var sy = height / 195.0
@@ -83,7 +85,7 @@ Window {
             var sy = h / 195.0
             var sc = Math.min(sx, sy)
 
-            // 1. Образующий серый фон EASy (#7B7B7B) без верхней перемычки
+            // 1. Образующий серый фон EASy (#7B7B7B)
             ctx.clearRect(0, 0, w, h)
             ctx.fillStyle = "#7B7B7B"
             ctx.fillRect(0, 0, w, h)
@@ -98,7 +100,7 @@ Window {
             var plotW = Math.max(20, w - frameLeft - frameRight)
             var plotH = Math.max(20, h - frameTop - frameBottom)
 
-            // 2. Чёрное поле графика от самого верхнего края окна
+            // 2. Чёрное поле графика
             ctx.fillStyle = "#000000"
             ctx.fillRect(plotX, plotY, plotW, plotH)
 
@@ -106,7 +108,7 @@ Window {
             ctx.fillStyle = "#0099FF"
             ctx.fillRect(0, 0, Math.max(2, Math.round(3 * sx)), h)
 
-            // Белая вертикальная разделительная линия между графиком и правой серой панелью
+            // Белая вертикальная разделительная линия между графиком и правой панелью
             ctx.strokeStyle = "#E6E6E6"
             ctx.lineWidth = Math.max(1.0, 1.4 * sc)
             ctx.beginPath()
@@ -114,13 +116,15 @@ Window {
             ctx.lineTo(plotX + plotW + 0.5, h)
             ctx.stroke()
 
-            // 3. Чтение данных из контроллера (с эталонным фолбэком при отключенном X-Plane)
+            // 3. Чтение данных из контроллера
             var hasCtrl = (typeof vsdController !== "undefined" && vsdController !== null && vsdController.connected)
-            var rangeNm = hasCtrl ? Math.max(1.0, vsdController.rangeNm) : 22.0
+            var rangeNm = (typeof vsdController !== "undefined" && vsdController !== null)
+                          ? Math.max(1.0, vsdController.rangeNm)
+                          : 22.0
             var curAlt = hasCtrl ? vsdController.currentAltFt : 5500.0
             var selAlt = hasCtrl ? vsdController.selectedAltFt : 5500.0
             var vsFpm = hasCtrl ? vsdController.verticalSpeedFpm : 0.0
-            var gsKts = hasCtrl ? Math.max(60.0, vsdController.groundSpeedKts) : 240.0
+            var gsKts = hasCtrl ? Math.max(0.0, vsdController.groundSpeedKts) : 240.0
             var fms = hasCtrl ? vsdController.fmsProfile : []
 
             var selMode = hasCtrl ? vsdController.selectedMode : root.demoMode
@@ -130,44 +134,39 @@ Window {
             var showAc = hasCtrl ? vsdController.showAirplane : (root.demoMode !== "FPL")
             var isBlank = hasCtrl ? vsdController.blankDisplay : false
 
-            var terrain = hasCtrl ? vsdController.terrainPoints : [
-                {dist_nm: 0.0, elevation_ft: 950, valid: true},
-                {dist_nm: 3.0, elevation_ft: 980, valid: true},
-                {dist_nm: 6.0, elevation_ft: 1020, valid: true},
-                {dist_nm: 7.5, elevation_ft: 1050, valid: true},
-                {dist_nm: 8.3, elevation_ft: 1680, valid: true},
-                {dist_nm: 9.0, elevation_ft: 1150, valid: true},
-                {dist_nm: 10.0, elevation_ft: 1320, valid: true},
-                {dist_nm: 10.6, elevation_ft: 1480, valid: true},
-                {dist_nm: 11.2, elevation_ft: 1100, valid: true},
-                {dist_nm: 13.5, elevation_ft: 1150, valid: true},
-                {dist_nm: 15.5, elevation_ft: 1100, valid: true},
-                {dist_nm: 16.3, elevation_ft: 1380, valid: true},
-                {dist_nm: 17.5, elevation_ft: 1200, valid: true},
-                {dist_nm: 18.8, elevation_ft: 1350, valid: true},
-                {dist_nm: 20.0, elevation_ft: 1880, valid: true},
-                {dist_nm: 21.1, elevation_ft: 2620, valid: true},
-                {dist_nm: 21.5, elevation_ft: 2450, valid: true},
-                {dist_nm: 22.0, elevation_ft: 3050, valid: true}
-            ]
-
-            // 4. Скользящая шкала высот (CODDE 1 FIGURE 02-34_1-28-06)
-            var altStep = 3000.0
-            var altSpan = 10200.0
-            var minAlt = 0.0
-            var maxAlt = altSpan
-
-            if (curAlt > 7500.0) {
-                minAlt = Math.max(0.0, curAlt - altSpan * 0.55)
-                maxAlt = minAlt + altSpan
+            var terrain = []
+            if (hasCtrl) {
+                terrain = vsdController.terrainPoints
+            } else {
+                var demoElevs = [950, 980, 1020, 1050, 1680, 1150, 1320, 1480, 1100, 1150, 1100, 1380, 1200, 1350, 1880, 2620, 2450, 3050]
+                for (var di = 0; di < demoElevs.length; di++) {
+                    terrain.push({
+                        dist_nm: (di / (demoElevs.length - 1)) * rangeNm,
+                        elevation_ft: demoElevs[di],
+                        valid: true
+                    })
+                }
             }
 
+            // 4. ВЕРТИКАЛЬНАЯ ШКАЛА СТРОГО ПО CODDE 1 (02-34_1-28-06 / -07 / -08)
+            var altStep = (curAlt > 18000.0) ? 5000.0 : 3000.0
+            var altSpan = altStep * 3.4
+
+            var refAlt = curAlt
+            if (!showAc && fms.length > 0 && fms[0].altitude_ft > 0) {
+                refAlt = fms[0].altitude_ft
+            }
+
+            var minAlt = Math.max(0.0, refAlt - altSpan * 0.28)
+            var maxAlt = minAlt + altSpan
+
             function xFromNm(nm) {
-                return plotX + (Math.min(rangeNm, Math.max(0, nm)) / rangeNm) * plotW
+                var clamped = Math.min(rangeNm, Math.max(0.0, nm))
+                return plotX + (clamped / rangeNm) * plotW
             }
 
             function yFromAlt(alt) {
-                var ratio = (alt - minAlt) / Math.max(1, (maxAlt - minAlt))
+                var ratio = (alt - minAlt) / Math.max(1.0, (maxAlt - minAlt))
                 return plotY + plotH - (ratio * plotH)
             }
 
@@ -191,7 +190,7 @@ Window {
                 ctx.fillText(thousands.toString(), rightX - smallW - 1, centerY)
             }
 
-            // 5. Тонкие вертикальные линии сетки дистанции (Xquarter, Xcenter) внутри графика
+            // 5. Вертикальные линии сетки дистанции (Xquarter, Xcenter)
             ctx.save()
             ctx.strokeStyle = "#3A3A3A"
             ctx.lineWidth = 1.0
@@ -205,40 +204,65 @@ Window {
             }
             ctx.restore()
 
-            // 6. Левая шкала высот (засечки и 3–4 скользящие подписи с шагом 3000 ft)
-            var subStep = altStep / 2.0
-            var firstTick = Math.floor(minAlt / subStep) * subStep
+            // Позиция барабана текущей высоты (ограничена полем графика)
+            var drumH = Math.round(38 * sy)
+            var drumAcY = Math.min(plotY + plotH - drumH * 0.52, Math.max(plotY + drumH * 0.52, yFromAlt(curAlt)))
+
+            // 6. Левая шкала высот (засечки и 3–4 скользящие подписи без перекрытия барабаном)
             var scaleBigPx = 22 * sc
             var scaleSmallPx = 14 * sc
 
             ctx.save()
             ctx.beginPath()
-            ctx.rect(0, plotY, plotX + 2, plotH + 4)
+            ctx.rect(0, plotY, plotX + 2, plotH + 2)
             ctx.clip()
 
-            for (var a = firstTick; a <= maxAlt + subStep; a += subStep) {
-                if (a < 0) continue
-                var yTick = Math.round(yFromAlt(a)) + 0.5
-                if (yTick < plotY + 2 || yTick > plotY + plotH + 2) continue
+            var firstMajor = Math.max(0.0, Math.floor(minAlt / altStep) * altStep)
+            for (var maj = firstMajor; maj <= maxAlt + altStep; maj += altStep) {
+                var yMaj = Math.round(yFromAlt(maj)) + 0.5
+                if (yMaj < plotY + 2 || yMaj > plotY + plotH + 2) continue
 
-                var isMajor = (Math.round(a) % altStep === 0)
                 ctx.strokeStyle = "#FFFFFF"
-                ctx.lineWidth = Math.max(1.1, 1.4 * sc)
+                ctx.lineWidth = Math.max(1.2, 1.5 * sc)
                 ctx.beginPath()
-                ctx.moveTo(plotX - (isMajor ? 7 * sx : 4 * sx), yTick)
-                ctx.lineTo(plotX, yTick)
+                ctx.moveTo(plotX - 7 * sx, yMaj)
+                ctx.lineTo(plotX, yMaj)
                 ctx.stroke()
 
-                if (isMajor) {
-                    drawEasyAltText(a, plotX - 20 * sx, yTick, scaleBigPx, scaleSmallPx, "#FFFFFF", true)
+                // Разрешаем подпись до самой нижней оси (plotY + plotH + 2),
+                // но если она у самого дна — чуть сдвигаем текст вверх, чтобы не обрезался
+                var fitsVertically = (yMaj >= plotY + 10 * sy) && (yMaj <= plotY + plotH + 2)
+                var overlapsDrum = (!isBlank && showAc && Math.abs(yMaj - drumAcY) < (drumH * 0.65))
+
+                if (fitsVertically && !overlapsDrum) {
+                    var labelY = Math.min(plotY + plotH - 7 * sy, yMaj)
+                    drawEasyAltText(maj, plotX - 18 * sx, labelY, scaleBigPx, scaleSmallPx, "#FFFFFF", true)
                 }
+            }
+
+            var halfStep = altStep * 0.5
+            var firstMinor = Math.max(halfStep, Math.floor(minAlt / altStep) * altStep + halfStep)
+            for (var minTick = firstMinor; minTick <= maxAlt + halfStep; minTick += altStep) {
+                var yMin = Math.round(yFromAlt(minTick)) + 0.5
+                if (yMin < plotY + 2 || yMin > plotY + plotH - 2) continue
+
+                ctx.strokeStyle = "#FFFFFF"
+                ctx.lineWidth = Math.max(1.0, 1.3 * sc)
+                ctx.beginPath()
+                ctx.moveTo(plotX - 4 * sx, yMin)
+                ctx.lineTo(plotX, yMin)
+                ctx.stroke()
             }
             ctx.restore()
 
             if (!isBlank) {
-                // 7. Полигон рельефа с E-GPWS цветовой индикацией (FIGURE 02-34_1-28-08)
+                // 7. Полигон рельефа по CODDE 1 (02-34_1-28-08)
                 if (terrain.length > 1) {
                     var baseY = plotY + plotH
+                    var groundElevUnderAc = (terrain[0].valid) ? terrain[0].elevation_ft : 0.0
+                    var ownAglFt = curAlt - groundElevUnderAc
+                    var airborneAlertActive = showAc && (ownAglFt >= 30.0)
+
                     ctx.save()
                     ctx.beginPath()
                     ctx.rect(plotX, plotY, plotW, plotH)
@@ -248,6 +272,7 @@ Window {
                         var p1 = terrain[t]
                         var p2 = terrain[t + 1]
                         if (!p1.valid || !p2.valid) continue
+                        if (p1.dist_nm > rangeNm) break
 
                         var x1 = xFromNm(p1.dist_nm)
                         var x2 = xFromNm(p2.dist_nm)
@@ -256,8 +281,17 @@ Window {
                         var maxSegElev = Math.max(p1.elevation_ft, p2.elevation_ft)
                         var clearance = curAlt - maxSegElev
 
+                        var midDistNm = 0.5 * (p1.dist_nm + p2.dist_nm)
+                        var nearRunway = false
+                        if (fms.length > 0) {
+                            if (Math.abs(midDistNm - fms[0].dist_nm) <= 2.5 ||
+                                Math.abs(midDistNm - fms[fms.length - 1].dist_nm) <= 2.5) {
+                                nearRunway = true
+                            }
+                        }
+
                         var segColor = "#938F26"
-                        if (showAc && curAlt > 500) {
+                        if (airborneAlertActive && !nearRunway) {
                             if (clearance < 1000.0) segColor = "#E61919"
                             else if (clearance < 2000.0) segColor = "#E6D800"
                         }
@@ -272,17 +306,22 @@ Window {
                         ctx.fill()
                     }
 
-                    // Нижняя штриховка на участках без данных (valid === false)
+                    // Штриховка (crosshatch) на участках без данных рельефа
                     ctx.strokeStyle = "#938F26"
-                    ctx.lineWidth = 1.4
+                    ctx.lineWidth = 1.6
                     for (var u = 0; u < terrain.length - 1; u++) {
+                        if (terrain[u].dist_nm > rangeNm) break
                         if (!terrain[u].valid || !terrain[u + 1].valid) {
                             var gx1 = xFromNm(terrain[u].dist_nm)
                             var gx2 = xFromNm(terrain[u + 1].dist_nm)
+                            ctx.beginPath()
+                            ctx.moveTo(gx1, baseY - 1)
+                            ctx.lineTo(gx2, baseY - 1)
+                            ctx.stroke()
                             for (var hx = gx1; hx < gx2; hx += 6) {
                                 ctx.beginPath()
                                 ctx.moveTo(hx, baseY)
-                                ctx.lineTo(hx + 4, baseY - 5)
+                                ctx.lineTo(hx + 5, baseY - 7)
                                 ctx.stroke()
                             }
                         }
@@ -290,20 +329,40 @@ Window {
                     ctx.restore()
                 }
 
-                // 8. Заданная высота ASEL (пунктир + рамка справа с парковкой)
+                // 8. Заданная высота ASEL: маркер (bug) на оси Y, пунктирная линия и рамка справа
                 var rawYSel = yFromAlt(selAlt)
                 var ySel = Math.min(plotY + plotH - 2, Math.max(plotY + 2, rawYSel))
 
+                // Пунктирная линия ASEL
                 ctx.save()
                 ctx.strokeStyle = "#FF66FF"
-                ctx.lineWidth = Math.max(2.2, 3.2 * sc)
+                ctx.lineWidth = Math.max(2.2, 3.0 * sc)
                 ctx.setLineDash([Math.round(7 * sx), Math.round(7 * sx)])
                 ctx.beginPath()
-                ctx.moveTo(plotX + (showAc ? 30 * sx : 0), ySel)
+                ctx.moveTo(plotX, ySel)
                 ctx.lineTo(plotX + plotW, ySel)
                 ctx.stroke()
                 ctx.restore()
 
+                // Малиновый маркер ASEL (altitude bug) строго на уровне ySel по левой стороне оси Y
+                ctx.save()
+                ctx.beginPath()
+                ctx.rect(plotX - 16 * sx, plotY, 16 * sx, plotH)
+                ctx.clip()
+                ctx.fillStyle = "#FF66FF"
+                ctx.beginPath()
+                ctx.moveTo(plotX, ySel - 11 * sy)
+                ctx.lineTo(plotX - 9 * sx, ySel - 11 * sy)
+                ctx.lineTo(plotX - 9 * sx, ySel - 4 * sy)
+                ctx.lineTo(plotX - 3 * sx, ySel)
+                ctx.lineTo(plotX - 9 * sx, ySel + 4 * sy)
+                ctx.lineTo(plotX - 9 * sx, ySel + 11 * sy)
+                ctx.lineTo(plotX, ySel + 11 * sy)
+                ctx.closePath()
+                ctx.fill()
+                ctx.restore()
+
+                // Рамка значения ASEL справа
                 var selBoxW = Math.round(64 * sx)
                 var selBoxH = Math.round(28 * sy)
                 var selBoxX = plotX + plotW - selBoxW - Math.round(4 * sx)
@@ -326,16 +385,26 @@ Window {
                     ctx.clip()
 
                     for (var f = 0; f < fms.length; f++) {
-                        var prevX = (f === 0) ? xFromNm(0) : xFromNm(fms[f - 1].dist_nm)
-                        var prevY = (f === 0) ? yFromAlt(curAlt) : yFromAlt(fms[f - 1].altitude_ft > 0 ? fms[f - 1].altitude_ft : curAlt)
-                        var fx = xFromNm(fms[f].dist_nm)
-                        var fy = yFromAlt(fms[f].altitude_ft > 0 ? fms[f].altitude_ft : curAlt)
+                        var d0 = (f === 0) ? 0.0 : fms[f - 1].dist_nm
+                        var a0 = (f === 0) ? curAlt : (fms[f - 1].altitude_ft > 0 ? fms[f - 1].altitude_ft : curAlt)
+                        var d1 = fms[f].dist_nm
+                        var a1 = (fms[f].altitude_ft > 0) ? fms[f].altitude_ft : curAlt
+
+                        if (d0 >= rangeNm) break
+
+                        var drawD1 = d1
+                        var drawA1 = a1
+                        if (d1 > rangeNm && (d1 - d0) > 0.001) {
+                            var frac = (rangeNm - d0) / (d1 - d0)
+                            drawD1 = rangeNm
+                            drawA1 = a0 + (a1 - a0) * frac
+                        }
 
                         ctx.strokeStyle = (f === 0) ? "#FF33FF" : "#FFFFFF"
                         ctx.lineWidth = 1.8
                         ctx.beginPath()
-                        ctx.moveTo(prevX, prevY)
-                        ctx.lineTo(fx, fy)
+                        ctx.moveTo(xFromNm(d0), yFromAlt(a0))
+                        ctx.lineTo(xFromNm(drawD1), yFromAlt(drawA1))
                         ctx.stroke()
                     }
 
@@ -344,6 +413,7 @@ Window {
                     ctx.textBaseline = "bottom"
 
                     for (var m = 0; m < fms.length; m++) {
+                        if (fms[m].dist_nm > rangeNm) break
                         var mx = xFromNm(fms[m].dist_nm)
                         var my = yFromAlt(fms[m].altitude_ft > 0 ? fms[m].altitude_ft : curAlt)
                         var isAct = (m === 0)
@@ -369,13 +439,13 @@ Window {
                     ctx.restore()
                 }
 
-                // 10. Вектор фактического пути (зелёный при |V/S| > 300 fpm)
+                // 10. Вектор фактического пути (зелёный при |V/S| > 300 fpm и скорости > 60 kts)
                 var acX = plotX + 4 * sx
-                var acY = Math.min(plotY + plotH - 10 * sy, Math.max(plotY + 10 * sy, yFromAlt(curAlt)))
+                var acY = drumAcY
                 var noseX = acX + 38 * sx
                 var noseY = acY
 
-                if (showAc && Math.abs(vsFpm) > 300.0) {
+                if (showAc && gsKts > 60.0 && Math.abs(vsFpm) > 300.0) {
                     var fpaRad = Math.atan2(vsFpm * 60.0, gsKts * 6076.12)
                     var vLen = 64 * sc
                     ctx.strokeStyle = "#00FF41"
@@ -397,7 +467,7 @@ Window {
             ctx.lineTo(plotX + plotW, plotY + plotH)
             ctx.stroke()
 
-            // 12. Нижняя шкала дистанции (0, Xquarter, Xcenter, Xmax)
+            // 12. Нижняя шкала дистанции (Xmin, Xquarter, Xcenter, Xmax)
             var xMarks = [0, rangeNm * 0.25, rangeNm * 0.5, rangeNm]
             ctx.fillStyle = "#FFFFFF"
             ctx.font = "bold " + Math.round(14 * sc) + "px Arial"
@@ -406,7 +476,7 @@ Window {
             for (var k = 0; k < xMarks.length; k++) {
                 var valNm = xMarks[k]
                 var xPos = xFromNm(valNm)
-                var label = (valNm % 1 === 0) ? valNm.toFixed(0) : valNm.toFixed(1)
+                var label = (Math.abs(valNm - Math.round(valNm)) < 0.05) ? Math.round(valNm).toString() : valNm.toFixed(1)
 
                 if (k === 0) {
                     ctx.textAlign = "left"
@@ -424,45 +494,50 @@ Window {
                 }
             }
 
-            // 13. Барабан текущей высоты слева, малиновый флажок и силуэт Falcon 7X
+            // 13. Чёрный барабан текущей высоты с белой рамкой, указателем вправо и силуэт Falcon 7X
             if (!isBlank && showAc) {
-                var drumAcY = Math.min(plotY + plotH - 10 * sy, Math.max(plotY + 10 * sy, yFromAlt(curAlt)))
+                var drumW = Math.round(78 * sx)
+                var ptrW = Math.round(7 * sx)
+                var drumX = plotX - ptrW - drumW
+                var drumY = Math.round(drumAcY - drumH / 2)
 
-                ctx.fillStyle = "#FF66FF"
+                // Корпус барабана с треугольным носиком вправо к оси Y (строго по FIGURE 02-34_1-28-08)
+                ctx.fillStyle = "#000000"
+                ctx.strokeStyle = "#E0E0E0"
+                ctx.lineWidth = 1.1
                 ctx.beginPath()
-                ctx.moveTo(plotX, drumAcY - 11 * sy)
-                ctx.lineTo(plotX - 9 * sx, drumAcY - 11 * sy)
-                ctx.lineTo(plotX - 15 * sx, drumAcY)
-                ctx.lineTo(plotX - 9 * sx, drumAcY + 11 * sy)
-                ctx.lineTo(plotX, drumAcY + 11 * sy)
+                ctx.moveTo(drumX, drumY)
+                ctx.lineTo(drumX + drumW, drumY)
+                ctx.lineTo(drumX + drumW, drumAcY - 5 * sy)
+                ctx.lineTo(plotX - 1, drumAcY)
+                ctx.lineTo(drumX + drumW, drumAcY + 5 * sy)
+                ctx.lineTo(drumX + drumW, drumY + drumH)
+                ctx.lineTo(drumX, drumY + drumH)
                 ctx.closePath()
                 ctx.fill()
+                ctx.stroke()
 
-                var drumW = Math.round(78 * sx)
-                var drumH = Math.round(35 * sy)
-                var drumX = plotX - Math.round(10 * sx) - drumW
-                var drumY = drumAcY - drumH / 2
-
-                ctx.fillStyle = "#000000"
-                ctx.fillRect(drumX, drumY, drumW, drumH)
+                // Округление до 20 ft для аутентичного барабана EASy (00 / 20 / 40 / 60 / 80)
+                var drumAlt = Math.max(0, Math.round(curAlt / 20.0) * 20)
+                var tensUp = (drumAlt + 20) % 100
+                var tensDn = (drumAlt + 80) % 100
 
                 ctx.save()
                 ctx.beginPath()
-                ctx.rect(drumX, drumY, drumW, drumH)
+                ctx.rect(drumX + 1, drumY + 1, drumW - 2, drumH - 2)
                 ctx.clip()
 
-                var tensUp = (Math.round(curAlt) + 20) % 100
-                var tensDn = (Math.round(curAlt) + 80) % 100
                 ctx.fillStyle = "#68B82E"
-                ctx.font = "bold " + Math.round(11 * sc) + "px Arial"
+                ctx.font = "bold " + Math.round(10 * sc) + "px Arial"
                 ctx.textAlign = "right"
                 ctx.textBaseline = "middle"
-                ctx.fillText(("00" + tensUp).slice(-2), drumX + drumW - 5 * sx, drumY + 5 * sy)
-                ctx.fillText(("00" + tensDn).slice(-2), drumX + drumW - 5 * sx, drumY + drumH - 4 * sy)
+                ctx.fillText(("00" + tensUp).slice(-2), drumX + drumW - 5 * sx, drumY + 6 * sy)
+                ctx.fillText(("00" + tensDn).slice(-2), drumX + drumW - 5 * sx, drumY + drumH - 6 * sy)
 
-                drawEasyAltText(curAlt, drumX + drumW - 5 * sx, drumAcY + 1, 21 * sc, 13 * sc, "#78D636", false)
+                drawEasyAltText(drumAlt, drumX + drumW - 5 * sx, drumAcY + 0.5, 20 * sc, 12.5 * sc, "#78D636", false)
                 ctx.restore()
 
+                // Белый силуэт самолёта Falcon 7X
                 var planeX = plotX + 4 * sx
                 ctx.save()
                 ctx.fillStyle = "#FFFFFF"
@@ -496,7 +571,6 @@ Window {
             ctx.fillStyle = "#8C8C8C"
             ctx.fillRect(btnX, btnY, btnW, btnH)
 
-            // Верхний и левый блик фаски
             ctx.fillStyle = root.modeMenuOpen ? "#454545" : "#D4D4D4"
             ctx.beginPath()
             ctx.moveTo(btnX, btnY)
@@ -508,7 +582,6 @@ Window {
             ctx.closePath()
             ctx.fill()
 
-            // Нижняя и правая тень фаски
             ctx.fillStyle = root.modeMenuOpen ? "#D4D4D4" : "#3E3E3E"
             ctx.beginPath()
             ctx.moveTo(btnX + btnW, btnY + btnH)
@@ -526,7 +599,6 @@ Window {
                 ctx.strokeRect(btnX - 3 * sx, btnY - 3 * sy, btnW + 6 * sx, btnH + 6 * sy)
             }
 
-            // Треугольник-стрелка влево ◁
             var triCx = btnX + btnW / 2
             var triCy = btnY + Math.round(17 * sy)
             ctx.fillStyle = "#000000"
@@ -540,7 +612,6 @@ Window {
             ctx.fill()
             ctx.stroke()
 
-            // Чёрная внутренняя табличка режима (A T R K / A F P L / T R K / F P L)
             var letters = []
             if (effMode === "ATRK") letters = ["A", "T", "R", "K"]
             else if (effMode === "AFPL") letters = ["A", "F", "P", "L"]
@@ -577,7 +648,6 @@ Window {
                 ctx.fillText(letters[li], innerX + innerW / 2, ly)
             }
 
-            // Нижний цифровой индикатор в правой серой колонке (FPA° и дальность)
             var fpaDeg = (gsKts > 10.0)
                          ? Math.abs(Math.atan2(vsFpm * 60.0, gsKts * 6076.12) * 180.0 / Math.PI)
                          : 0.0
@@ -616,7 +686,6 @@ Window {
                     ctx.fillStyle = "#828282"
                     ctx.fillRect(menuX, ry, menuW, rh)
 
-                    // Верхняя и левая светлая фаска
                     ctx.fillStyle = "#D4D4D4"
                     ctx.beginPath()
                     ctx.moveTo(menuX, ry)
@@ -628,7 +697,6 @@ Window {
                     ctx.closePath()
                     ctx.fill()
 
-                    // Нижняя и правая тёмная тень фаски
                     ctx.fillStyle = "#424242"
                     ctx.beginPath()
                     ctx.moveTo(menuX + menuW, ry + rh)
