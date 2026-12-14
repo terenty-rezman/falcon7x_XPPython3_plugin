@@ -587,19 +587,6 @@ class PythonInterface:
         except Exception as e:
             xp.log(f"TCAS: Error registering target_type array: {e}")
 
-        # def _read_target_types(self, values, offset, count):
-        """Callback чтения массива типов трафика Int[64] для DataRefTool и приборов."""
-        # arr = self.out["target_types"]
-        # total_len = len(arr)
-        # if values is None:
-        #     return total_len
-        # if offset >= total_len:
-        #     return 0
-        # n = min(count, total_len - offset)
-        # for i in range(n):
-        #     values[i] = int(arr[offset + i])
-        # return n
-
     def _read_target_types(self, refcon, values, offset, count):
         """Callback чтения массива типов трафика Int[64]."""
         arr = self.out["target_types"]
