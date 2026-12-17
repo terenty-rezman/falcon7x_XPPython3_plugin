@@ -6,16 +6,8 @@ Strict Implementation of RTCA DO-185B & ICAO Doc 9863
 """
 
 import math
-import os
 
 from XPPython3 import xp
-
-try:
-    import winsound
-
-    HAS_WIN_SOUND = True
-except ImportError:
-    HAS_WIN_SOUND = False
 
 # ========================================================================================
 # КОНСТАНТЫ СТАНДАРТА RTCA DO-185B & ФИЗИЧЕСКИЕ КОЭФФИЦИЕНТЫ
@@ -59,9 +51,9 @@ def predict_own_alt_change(v0_ms, v_target_ms, t_proj, is_subsequent=False):
     sign_dv = 1.0 if dv > 0.0 else -1.0
 
     if t_rem <= t_accel:
-        dh_maneuver = v0_ms * t_rem + 0.5 * sign_dv * accel * (t_rem ** 2)
+        dh_maneuver = v0_ms * t_rem + 0.5 * sign_dv * accel * (t_rem**2)
     else:
-        dh_accel = v0_ms * t_accel + 0.5 * sign_dv * accel * (t_accel ** 2)
+        dh_accel = v0_ms * t_accel + 0.5 * sign_dv * accel * (t_accel**2)
         dh_steady = v_target_ms * (t_rem - t_accel)
         dh_maneuver = dh_accel + dh_steady
 
@@ -511,14 +503,18 @@ def resolve_multi_threat_ra(ra_threats, own_vy_ms, own_agl_m):
         worst_sep = 1e9
         for t in above_threats:
             t_cpa = max(2.0, min(t["t_cpa"], 35.0))
-            dh_own = predict_own_alt_change(own_vy_ms, cand_ms, t_cpa, is_subsequent=True)
+            dh_own = predict_own_alt_change(
+                own_vy_ms, cand_ms, t_cpa, is_subsequent=True
+            )
             oth_alt = t["alt_diff"] + (own_vy_ms + t["vy_rel"]) * t_cpa
             sep = oth_alt - dh_own
             if sep < worst_sep:
                 worst_sep = sep
         for t in below_threats:
             t_cpa = max(2.0, min(t["t_cpa"], 35.0))
-            dh_own = predict_own_alt_change(own_vy_ms, cand_ms, t_cpa, is_subsequent=True)
+            dh_own = predict_own_alt_change(
+                own_vy_ms, cand_ms, t_cpa, is_subsequent=True
+            )
             oth_alt = t["alt_diff"] + (own_vy_ms + t["vy_rel"]) * t_cpa
             sep = dh_own - oth_alt
             if sep < worst_sep:
@@ -537,7 +533,9 @@ def resolve_multi_threat_ra(ra_threats, own_vy_ms, own_agl_m):
     else:
         v_cmd = 19 if target_vs <= -2200.0 else 2
 
-    avoid_txt = f"< {int(target_vs - 250)} OR > {int(target_vs + 250)} fpm (TIGHT SANDWICH)"
+    avoid_txt = (
+        f"< {int(target_vs - 250)} OR > {int(target_vs + 250)} fpm (TIGHT SANDWICH)"
+    )
     fly_txt = f"TARGET {int(target_vs)} fpm (MAX SEPARATION)"
     return v_cmd, target_vs, avoid_txt, fly_txt
 
@@ -548,7 +546,11 @@ def check_plane(own, oth, prev_sense=0, prev_cmd=0, cmd_elapsed=0.0):
     """
     p1 = math.radians(own["lat"])
     p2 = math.radians(oth["lat"])
-    dx = math.radians(oth["lon"] - own["lon"]) * math.cos(0.5 * (p1 + p2)) * EARTH_RADIUS_M
+    dx = (
+        math.radians(oth["lon"] - own["lon"])
+        * math.cos(0.5 * (p1 + p2))
+        * EARTH_RADIUS_M
+    )
     dz = (p2 - p1) * EARTH_RADIUS_M
     dy = oth["alt"] - own["alt"]
 
@@ -573,7 +575,21 @@ def check_plane(own, oth, prev_sense=0, prev_cmd=0, cmd_elapsed=0.0):
         ground_est_z = own["alt"] - own["agl"]
         oth_agl_approx = oth["alt"] - ground_est_z
         if oth_agl_approx < 360.0 * FT_TO_M:
-            return False, tot, 9999.0, 9999.0, 9999.0, 0, 0, 0.0, 0, 0.0, hmd_info, 0, False
+            return (
+                False,
+                tot,
+                9999.0,
+                9999.0,
+                9999.0,
+                0,
+                0,
+                0.0,
+                0,
+                0.0,
+                hmd_info,
+                0,
+                False,
+            )
 
     # Борт активен в воздухе, но находится за пределами 20 км -> Other Traffic (тип 1)
     if hd >= MAX_RANGE_M:
@@ -618,7 +634,21 @@ def check_plane(own, oth, prev_sense=0, prev_cmd=0, cmd_elapsed=0.0):
     ) and not is_inside_dmod_with_slow_closure:
         hmd_info["status"] = "CLEAR / PAST CPA"
         traffic_type = 2 if is_proximate else 1
-        return True, tot, 9999.0, 9999.0, hr, 0, 0, 0.0, 0, vy, hmd_info, traffic_type, True
+        return (
+            True,
+            tot,
+            9999.0,
+            9999.0,
+            hr,
+            0,
+            0,
+            0.0,
+            0,
+            vy,
+            hmd_info,
+            traffic_type,
+            True,
+        )
 
     t_eval = max(0.0, min(t_cpa_h, 48.0))
     cpa_dy = dy + vy * t_eval
@@ -736,32 +766,6 @@ class PythonInterface:
         22: "CLEAR OF CONFLICT",
     }
 
-    AUDIO_MAP_V71 = {
-        0: ("traffic.wav", "tcas.wav"),
-        1: ("climb.wav", "te_climb.wav"),
-        2: ("descend.wav", "te_descend.wav"),
-        3: ("maintain_vs.wav", "te_climb.wav"),
-        4: ("maintain_vs.wav", "te_descend.wav"),
-        5: ("level_off.wav", None),
-        6: ("crossing_climb.wav", "te_climb.wav"),
-        7: ("crossing_descend.wav", "te_descend.wav"),
-        8: ("crossing_maintain.wav", "te_climb.wav"),
-        9: ("crossing_maintain.wav", "te_descend.wav"),
-        10: ("monitor_vs.wav", None),
-        11: ("monitor_vs.wav", None),
-        12: ("monitor_vs.wav", None),
-        13: ("monitor_vs.wav", None),
-        14: ("monitor_vs.wav", None),
-        15: ("monitor_vs.wav", None),
-        16: ("monitor_vs.wav", None),
-        17: ("monitor_vs.wav", None),
-        18: ("increase_climb.wav", "te_climb.wav"),
-        19: ("increase_descent.wav", "te_descend.wav"),
-        20: ("climb_now.wav", "te_climb.wav"),
-        21: ("descend_now.wav", "te_descend.wav"),
-        22: ("clear_of_conflict.wav", None),
-    }
-
     def XPluginStart(self):
         self.name = "UniversalTCAS"
         self.sig = "sim.universal.tcas"
@@ -803,8 +807,8 @@ class PythonInterface:
         self.clear_of_conflict_until = 0.0
         self.ta_announced_episode = False
         self.last_audio_cmd = None
+        self.sound_cmd = -1
         self.draw_err_logged = False
-        self.sound_err_logged = False
 
         self._init_datarefs()
         self._register_custom_accessors()
@@ -833,6 +837,19 @@ class PythonInterface:
             except Exception as e:
                 xp.log(f"TCAS: Error registering {name}: {e}")
 
+        try:
+            sound_acc = xp.registerDataAccessor(
+                "sim/custom/tcas/sound_cmd",
+                xp.Type_Int,
+                1,
+                readInt=lambda rc: int(self.sound_cmd),
+                writeInt=self._write_sound_cmd,
+            )
+            self.acc.append(sound_acc)
+            xp.findDataRef("sim/custom/tcas/sound_cmd")
+        except Exception as e:
+            xp.log(f"TCAS: Error registering sound_cmd: {e}")
+
         for name, key in float_refs:
             try:
                 acc = xp.registerDataAccessor(
@@ -857,6 +874,10 @@ class PythonInterface:
             xp.findDataRef("sim/custom/tcas/target_type")
         except Exception as e:
             xp.log(f"TCAS: Error registering target_type array: {e}")
+
+    def _write_sound_cmd(self, refcon, values):
+        """Внешняя запись в sound_cmd не используется: код задаёт только плагин."""
+        pass
 
     def _read_target_types(self, refcon, values, offset, count):
         """Callback чтения массива типов трафика Int[64]."""
@@ -906,60 +927,27 @@ class PythonInterface:
 
     def _play_tcas_sound(self, cmd_code, own_agl_ft):
         """
-        Речевое оповещение TCAS II v7.1 (RTCA DO-185B):
-        - Ингибируется ниже 500 ft AGL
+        Передача кода звука наружу через датареф sim/custom/tcas/sound_cmd:
+        - Ингибируется ниже 500 ft AGL (sound_cmd = -1)
         - TA (код 0) объявляется однократно за эпизод сближения
-        - RA (коды 1..21) и Clear of Conflict (код 22) озвучиваются однократно при смене cmd_code
+        - RA (коды 1..21) и Clear of Conflict (код 22) передаются при смене cmd_code
+        - Код удерживается на датарефе, пока команда актуальна; -1 = «звука нет»
         """
         if own_agl_ft < 500.0:
+            self.sound_cmd = -1
+            self.last_audio_cmd = None
             return
 
         if cmd_code == 0:
             if self.ta_announced_episode:
                 return
             self.ta_announced_episode = True
-        else:
-            if self.last_audio_cmd == cmd_code:
-                return
-
-        pair = self.AUDIO_MAP_V71.get(cmd_code)
-        if not pair:
+        elif self.last_audio_cmd == cmd_code:
             return
 
-        plugin_dir = os.path.dirname(os.path.abspath(__file__))
-        candidates = []
-        for fname in pair:
-            if not fname:
-                continue
-            candidates.extend(
-                [
-                    os.path.join(plugin_dir, "tcas_sounds", fname),
-                    os.path.join(
-                        "Resources", "plugins", "PythonPlugins", "tcas_sounds", fname
-                    ),
-                    os.path.join("Resources", "sounds", "alert", fname),
-                    os.path.join("Resources", "sounds", fname),
-                    fname,
-                ]
-            )
-
-        target_path = next((p for p in candidates if os.path.exists(p)), None)
-        if not target_path:
-            return
-
-        try:
-            if HAS_WIN_SOUND:
-                winsound.PlaySound(
-                    target_path, winsound.SND_FILENAME | winsound.SND_ASYNC
-                )
-                self.last_audio_cmd = cmd_code
-            elif hasattr(xp, "playSound"):
-                xp.playSound(target_path)
-                self.last_audio_cmd = cmd_code
-        except Exception as e:
-            if not self.sound_err_logged:
-                xp.log(f"TCAS: Sound playback error: {e}")
-                self.sound_err_logged = True
+        self.sound_cmd = int(cmd_code)
+        self.last_audio_cmd = cmd_code
+        xp.log(f"TCAS: sound_cmd -> {cmd_code}")
 
     def XPluginStop(self):
         for a in self.acc:
@@ -1203,7 +1191,15 @@ class PythonInterface:
                         jump_dist = math.hypot(dx_step, dz_step)
 
                         if jump_dist > MAX_SLOT_JUMP_M:
-                            self.history[s_idx] = (plat, plon, palt, sim_now, vx, vy, vz)
+                            self.history[s_idx] = (
+                                plat,
+                                plon,
+                                palt,
+                                sim_now,
+                                vx,
+                                vy,
+                                vz,
+                            )
                             self.ra_sense_lock.pop(oth_id, None)
                             if not has_native_vel:
                                 continue
@@ -1213,7 +1209,15 @@ class PythonInterface:
                                 vx = dx_step / dt
                                 vz = dz_step / dt
                                 vy = dy_step / dt
-                            self.history[s_idx] = (plat, plon, palt, sim_now, vx, vy, vz)
+                            self.history[s_idx] = (
+                                plat,
+                                plon,
+                                palt,
+                                sim_now,
+                                vx,
+                                vy,
+                                vz,
+                            )
                     else:
                         # При dt <= 0.05 используем последнюю известную скорость из истории
                         if not has_native_vel:
@@ -1288,7 +1292,12 @@ class PythonInterface:
                         cmd_start_t = lock_data[3]
                     else:
                         cmd_start_t = sim_now
-                    self.ra_sense_lock[oth_id] = (new_sense, sim_now, v_cmd, cmd_start_t)
+                    self.ra_sense_lock[oth_id] = (
+                        new_sense,
+                        sim_now,
+                        v_cmd,
+                        cmd_start_t,
+                    )
 
                 traffic_entry = {
                     "lvl": lvl,
@@ -1330,6 +1339,7 @@ class PythonInterface:
                     self._play_tcas_sound(22, own_agl_ft)
                 elif sim_now >= self.clear_of_conflict_until:
                     self.last_audio_cmd = None
+                    self.sound_cmd = -1
 
                 self.out["lvl"] = 0
                 self.out["v_cmd"] = 22 if sim_now < self.clear_of_conflict_until else 0
@@ -1371,7 +1381,9 @@ class PythonInterface:
                         self.out["tau_h"] = closest_entry["th"]
                         self.out["tau_v"] = closest_entry["tv"]
                         self.out["hr"] = closest_entry["hr"]
-                        self.out["hmd_nm"] = closest_entry["hmd_info"]["hmd_m"] * M_TO_NM
+                        self.out["hmd_nm"] = (
+                            closest_entry["hmd_info"]["hmd_m"] * M_TO_NM
+                        )
                         self.out["t_cpa_s"] = closest_entry["hmd_info"]["t_cpa_h"]
                         self.out["hmd_status"] = closest_entry["hmd_info"]["status"]
                         self.out["hmd_active"] = closest_entry["hmd_info"]["active"]
